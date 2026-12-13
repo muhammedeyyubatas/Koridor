@@ -138,13 +138,9 @@ fun OnlineSetupScreen(
 
             ConnectionModeOptionCard(
                 title = "Bulut Online (Uzaktan)",
-                subtitle = if (uiState.prefs.hostedWebBaseUrl.isNotBlank()) {
-                    "Farklı şehir veya mobil verideki arkadaşlarınla kayıtlı web linkin ve oda koduyla canlı maç yap."
-                } else {
-                    "Farklı şehir veya mobil verideki arkadaşlarınla 6 haneli Oda Koduyla Koridor uygulamasından anlık maç yap."
-                },
+                subtitle = "Farklı şehir veya mobil verideki arkadaşlarına WhatsApp'tan tıklanabilir tarayıcı linki ve oda kodu gönderip anlık maç yap.",
                 icon = Icons.Filled.Cloud,
-                badge = if (uiState.prefs.hostedWebBaseUrl.isNotBlank()) "Web Linki Hazır" else "Oda Koduyla Uzaktan",
+                badge = "Tarayıcı Linki Hazır",
                 selected = uiState.selectedOnlineMode == ConnectionMode.CLOUD_FIRESTORE,
                 onClick = { onSelectMode(ConnectionMode.CLOUD_FIRESTORE) },
                 modifier = Modifier.testTag("mode_cloud_firestore_card")

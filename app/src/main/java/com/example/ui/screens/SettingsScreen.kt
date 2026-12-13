@@ -157,7 +157,7 @@ fun SettingsScreen(
                         Text("Bulut Tarayıcı Link Adresi", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                     }
                     Text(
-                        "Uzaktaki arkadaşlarının uygulama indirmeden tarayıcıdan katılması için projedeki web-client/index.html dosyasını Firebase Hosting (ders-programi-9c578.web.app), GitHub Pages veya Netlify'a yükleyip canlı https:// adresini buraya kaydet. Boş bırakırsan Bulut Online modunda Oda Kodu ile paylaşılır.",
+                        "Varsayılan olarak https://muhammedeyyubatas.github.io/Koridor adresi kullanılır. İstersen kendi yayınladığın farklı bir https:// adresini buraya kaydedebilirsin; boş bırakırsan varsayılan adres kullanılır.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )
@@ -165,8 +165,8 @@ fun SettingsScreen(
                         value = webUrlDraft,
                         onValueChange = { if (it.length <= 300) webUrlDraft = it },
                         singleLine = true,
-                        placeholder = { Text("https://ders-programi-9c578.web.app") },
-                        label = { Text("Yayınlanan web adresi (opsiyonel)") },
+                        placeholder = { Text(com.example.ui.KoridorViewModel.DEFAULT_CLOUD_WEB_BASE_URL) },
+                        label = { Text("Özel web adresi (opsiyonel)") },
                         modifier = Modifier.fillMaxWidth().testTag("settings_web_url_input")
                     )
                     Button(

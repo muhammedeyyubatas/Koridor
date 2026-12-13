@@ -206,7 +206,11 @@ class KoridorViewModel(
             if (!_uiState.value.signedInUid.isNullOrBlank()) {
                 firestoreRepo.updateUserProfile(hostedWebBaseUrl = clean)
             }
-            showInfo("Bulut web adresi kaydedildi.")
+            if (clean.isBlank()) {
+                showInfo("Varsayılan tarayıcı linki ($DEFAULT_CLOUD_WEB_BASE_URL) kullanılacak.")
+            } else {
+                showInfo("Bulut web adresi kaydedildi.")
+            }
         }
     }
 
@@ -806,8 +810,7 @@ class KoridorViewModel(
                 firestoreRepo.updateUserProfile(hostedWebBaseUrl = clean)
             }
             val code = _uiState.value.gameState.roomCode
-            val sep = if (clean.contains("?")) "&" else "?"
-            val fullUrl = "$clean${sep}room=$code"
+            val fullUrl = formatCloudRoomUrl(clean, code)
             _uiState.update { cur ->
                 cur.copy(
                     prefs = cur.prefs.copy(hostedWebBaseUrl = clean),
@@ -849,10 +852,19 @@ class KoridorViewModel(
     fun buildCloudShareUrl(roomCode: String): String {
         val cleanCode = roomCode.trim().uppercase()
         if (cleanCode.isBlank()) return ""
-        val customBase = normalizeWebUrl(_uiState.value.prefs.hostedWebBaseUrl)
-        if (customBase.isBlank()) return ""
-        val sep = if (customBase.contains("?")) "&" else "?"
-        return "$customBase${sep}room=$cleanCode"
+        val effectiveBase = normalizeWebUrl(_uiState.value.prefs.hostedWebBaseUrl)
+            .ifBlank { DEFAULT_CLOUD_WEB_BASE_URL }
+        return formatCloudRoomUrl(effectiveBase, cleanCode)
+    }
+
+    private fun formatCloudRoomUrl(baseUrl: String, roomCode: String): String {
+        val trimmed = baseUrl.trim().trimEnd('/')
+        if (trimmed.isBlank() || roomCode.isBlank()) return ""
+        return when {
+            trimmed.contains("?") -> "$trimmed&room=$roomCode"
+            trimmed.endsWith(".html", ignoreCase = true) -> "$trimmed?room=$roomCode"
+            else -> "$trimmed/?room=$roomCode"
+        }
     }
 
     private fun normalizeWebUrl(raw: String): String {
@@ -954,6 +966,7 @@ class KoridorViewModel(
     }
 
     companion object {
+        const val DEFAULT_CLOUD_WEB_BASE_URL = "https://muhammedeyyubatas.github.io/Koridor"
         private const val CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private val ROOM_PARAM_REGEX = Regex("[?&]room=([A-Za-z0-9]{4,10})", RegexOption.IGNORE_CASE)
         private val ROOM_LABEL_REGEX = Regex("(?:Oda\\s*Kodu|KOD)\\s*[:=]?\\s*([A-Za-z0-9]{4,10})", RegexOption.IGNORE_CASE)
