@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Koridor</string>
+    <string name="app_version_label">Sürüm %1$s</string>
+</resources>

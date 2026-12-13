@@ -1,0 +1,8 @@
+{
+  "name": "Remix Koridor",
+  "description": "Gerçek zamanlı tarayıcı destekli çok oyunculu, canlı izleyicili, 3 tahta temalı ve geniş ekran uyumlu Koridor (Quoridor) strateji oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

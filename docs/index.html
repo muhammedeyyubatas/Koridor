@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Koridor — Bulut Canlı Masa</title>
+<style>
+  :root {
+    --bg1:#24160e; --bg2:#150c07; --card:#2e1d13; --border:#5a3b26;
+    --text:#faf1e4; --muted:#cbb49a; --accent:#e5a447; --onAccent:#24150a;
+    --frame:#3e2414; --groove:#2a170c; --tLight:#eed8b5; --tDark:#dfc194;
+    --p1:#f8f0e3; --p1Hi:#fff; --p1Rim:#bba78b; --p2:#c84b31; --p2Hi:#ff8869; --p2Rim:#7d2312;
+    --wall:#d9943b; --wallHi:#ffca7a; --valid:#2d9c6a; --last:#f6b94e; --err:#e84855;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(160deg,var(--bg1),var(--bg2)); color:var(--text);
+    min-height:100dvh; display:flex; justify-content:center; padding:12px;
+  }
+  .app { width:100%; max-width:980px; display:flex; flex-direction:column; gap:12px; }
+  .topbar {
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+    background:var(--card); border:1px solid var(--border); border-radius:16px; padding:10px 14px;
+  }
+  .badge {
+    font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px;
+    background:rgba(255,255,255,0.08); border:1px solid var(--border); color:var(--text);
+  }
+  .badge.live { background:#1e7e56; border-color:transparent; color:#fff; }
+  .card {
+    background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px;
+    box-shadow:0 10px 28px rgba(0,0,0,0.3);
+  }
+  .layout { display:flex; flex-direction:column; gap:12px; }
+  @media (min-width:780px) { .layout { flex-direction:row; align-items:flex-start; } .board-col{flex:1.15;} .side-col{flex:0.85;} }
+  input[type=text] {
+    width:100%; padding:14px; border-radius:14px; border:1.5px solid var(--border);
+    background:rgba(0,0,0,0.22); color:var(--text); font-size:16px; margin-bottom:12px;
+  }
+  button {
+    font:inherit; font-weight:700; border:none; border-radius:14px; cursor:pointer;
+    min-height:48px; padding:10px 16px;
+  }
+  button:disabled { opacity:0.45; cursor:not-allowed; }
+  .btn-primary { background:var(--accent); color:var(--onAccent); width:100%; font-size:16px; }
+  .btn-secondary { background:rgba(255,255,255,0.09); color:var(--text); border:1px solid var(--border); }
+  .board-wrap {
+    position:relative; width:100%; max-width:560px; margin:0 auto; aspect-ratio:1/1;
+    border-radius:20px; overflow:hidden; background:var(--frame);
+  }
+  canvas { width:100%; height:100%; display:block; }
+  .float-layer { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .float-emoji {
+    position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,0.75); color:#fff; padding:6px 14px; border-radius:999px;
+    font-size:16px; font-weight:700; animation:floatUp 2.4s ease-out forwards; white-space:nowrap;
+  }
+  @keyframes floatUp {
+    0% { opacity:0; transform:translate(-50%, 10px) scale(0.8); }
+    15% { opacity:1; transform:translate(-50%, -12px) scale(1.05); }
+    80% { opacity:1; transform:translate(-50%, -88px) scale(1); }
+    100% { opacity:0; transform:translate(-50%, -125px) scale(0.95); }
+  }
+  .player-pill {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 12px; border-radius:14px; background:rgba(0,0,0,0.18); border:1.5px solid transparent;
+  }
+  .player-pill.active { border-color:var(--accent); }
+  .clock { font-family:ui-monospace,Menlo,monospace; font-weight:800; font-size:18px; }
+  .controls-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .ctrl-btn { background:rgba(255,255,255,0.08); color:var(--text); border:1.5px solid var(--border); }
+  .ctrl-btn.selected { background:var(--accent); color:var(--onAccent); border-color:var(--accent); }
+  .emoji-bar { display:flex; gap:6px; margin-top:10px; }
+  .emoji-btn { flex:1; font-size:20px; background:rgba(255,255,255,0.07); border:1px solid var(--border); }
+  .hidden { display:none !important; }
+  .banner {
+    padding:10px 12px; border-radius:12px; font-size:13px; margin-top:8px;
+    background:rgba(232,72,85,0.18); border:1px solid rgba(232,72,85,0.5); color:#ffb3b9; display:none;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div style="font-weight:800;font-size:18px;">♟️ Koridor Bulut <span class="badge" id="roomLabel">Oda</span></div>
+    <div style="display:flex;gap:6px;">
+      <span class="badge" id="roleBadge">Hazırlanıyor</span>
+      <span class="badge live" id="specBadge">👁 0</span>
+    </div>
+  </div>
+
+  <div id="setupNotice" class="card hidden">
+    <h2 style="margin-top:0;">Web İstemcisi Kurulumu (Tek Seferlik)</h2>
+    <p style="color:var(--muted);line-height:1.6;">
+      Bu tek dosyalı web istemcisini Firebase Hosting (<code>ders-programi-9c578.web.app</code>), Netlify veya GitHub Pages'e yüklemeden önce
+      <code>index.html</code> içindeki <code>FIREBASE_WEB_CONFIG</code> bölümüne Firebase Console &rarr;
+      <code>ders-programi-9c578</code> &rarr; Proje Ayarları &rarr; Web Uygulaması Ekle kısmından aldığın <code>apiKey</code> ve <code>appId</code> değerlerini yapıştır.
+      Ardından yayınladığın site adresini Android Koridor uygulamasındaki <strong>Ayarlar &rarr; Bulut Tarayıcı Link Adresi</strong> alanına kaydet.
+    </p>
+  </div>
+
+  <div id="joinView" class="card" style="max-width:440px;margin:24px auto;text-align:center;">
+    <h2 style="margin-top:0;">Koridor Masasına Katıl</h2>
+    <p style="color:var(--muted);font-size:14px;">Adını yaz ve tek tıkla odaya katıl (oyun başladıysa canlı izleyici olursun).</p>
+    <input type="text" id="nameInput" maxlength="24" placeholder="Oyundaki adın" />
+    <input type="text" id="roomInput" maxlength="10" placeholder="Oda Kodu (örn. K7M9XP)" />
+    <button class="btn-primary" id="joinBtn">Google ile Hızlı Katıl / İzle</button>
+    <div id="joinErr" class="banner"></div>
+  </div>
+
+  <div id="lobbyView" class="card hidden" style="max-width:520px;margin:16px auto;width:100%;">
+    <h2 style="margin-top:0;">Bekleme Odası</h2>
+    <p id="lobbyInfo" style="color:var(--muted);"></p>
+    <button class="btn-primary" id="readyBtn">Hazırım!</button>
+  </div>
+
+  <div id="gameView" class="layout hidden">
+    <div class="board-col">
+      <div class="board-wrap">
+        <canvas id="boardCanvas" width="720" height="720"></canvas>
+        <div class="float-layer" id="floatLayer"></div>
+      </div>
+      <div id="gameErr" class="banner"></div>
+    </div>
+    <div class="side-col">
+      <div class="card">
+        <div id="winBox" class="hidden" style="text-align:center;margin-bottom:12px;">
+          <h3 id="winTitle" style="margin:0 0 6px;"></h3>
+          <button class="btn-primary" id="rematchBtn">🔄 Tekrar Oyna (Rövanş)</button>
+          <p id="rematchHint" style="color:var(--muted);font-size:12px;margin:6px 0 0;"></p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="player-pill" id="p1Card"><span id="p1Name">Oyuncu 1</span><span class="clock" id="p1Clock">02:00</span></div>
+          <div class="player-pill" id="p2Card"><span id="p2Name">Oyuncu 2</span><span class="clock" id="p2Clock">02:00</span></div>
+        </div>
+        <div id="turnTxt" style="text-align:center;margin:10px 0;font-weight:700;color:var(--accent);"></div>
+        <div id="controlsBox" class="hidden">
+          <div class="controls-grid">
+            <button class="ctrl-btn selected" id="mPawn">♟️ Piyon</button>
+            <button class="ctrl-btn" id="mH">➖ Yatay</button>
+            <button class="ctrl-btn" id="mV">❙ Dikey</button>
+          </div>
+          <div id="confirmRow" class="hidden" style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn-primary" id="confirmWall" style="flex:1;">Engeli Yerleştir</button>
+            <button class="btn-secondary" id="cancelWall">İptal</button>
+          </div>
+        </div>
+        <div class="emoji-bar" id="emojiBar">
+          <button class="emoji-btn" data-e="🔥">🔥</button>
+          <button class="emoji-btn" data-e="👏">👏</button>
+          <button class="emoji-btn" data-e="😮">😮</button>
+          <button class="emoji-btn" data-e="🤔">🤔</button>
+          <button class="emoji-btn" data-e="😂">😂</button>
+          <button class="emoji-btn" data-e="🏆">🏆</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+  import { getFirestore, doc, getDoc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+  const FIREBASE_WEB_CONFIG = {
+    apiKey: "AIzaSyB57Uzn9ILJhhX3juIaK5azQW6PaQuunYk",
+    authDomain: "ders-programi-9c578.firebaseapp.com",
+    projectId: "ders-programi-9c578",
+    storageBucket: "ders-programi-9c578.firebasestorage.app",
+    messagingSenderId: "1031839325091",
+    appId: "1:1031839325091:web:739a2f300f285400fd1816",
+    measurementId: "G-MQ8KT0PKTL"
+  };
+  const DATABASE_ID = "ai-studio-android-koridor-6160aa84-9ad9-4682-9cf3-9f01b131b717";
+
+  const params = new URLSearchParams(location.search);
+  const initialRoom = (params.get("room") || "").toUpperCase();
+  document.getElementById("roomInput").value = initialRoom;
+  if (initialRoom) document.getElementById("roomLabel").textContent = "Oda: " + initialRoom;
+  const savedName = localStorage.getItem("koridor_cloud_name") || "";
+  if (savedName) document.getElementById("nameInput").value = savedName;
+
+  if (FIREBASE_WEB_CONFIG.apiKey.startsWith("REPLACE_")) {
+    document.getElementById("setupNotice").classList.remove("hidden");
+  }
+
+  const app = initializeApp(FIREBASE_WEB_CONFIG);
+  const auth = getAuth(app);
+  const db = getFirestore(app, DATABASE_ID);
+
+  let myUid = "";
+  let myName = savedName;
+  let roomCode = initialRoom;
+  let roomState = null;
+  let mode = "PAWN";
+  let pendingWall = null;
+  let lastSeenReactionId = 0;
+  let unsubscribeRoom = null;
+
+  const THEMES = {
+    CLASSIC_WOOD: { frame:"#3e2414", groove:"#2a170c", tLight:"#eed8b5", tDark:"#dfc194", p1:"#f8f0e3", p2:"#c84b31", wall:"#d9943b", valid:"#2d9c6a", err:"#e84855" },
+    MARBLE_NIGHT: { frame:"#101625", groove:"#0b101c", tLight:"#27334d", tDark:"#1e283e", p1:"#ebc56a", p2:"#45d0e6", wall:"#d4ac54", valid:"#56e39f", err:"#ff5a6e" },
+    MINIMAL_NORDIC: { frame:"#dcd4c6", groove:"#cfc6b6", tLight:"#ffffff", tDark:"#f2ece2", p1:"#d4653e", p2:"#2b6a68", wall:"#39403c", valid:"#2e9e72", err:"#d93b4b" }
+  };
+
+  function showErr(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = msg; el.style.display = "block";
+    setTimeout(() => el.style.display = "none", 3200);
+  }
+
+  function parseWalls(arr) { return (arr || []).map(s => { const p = s.split(":"); return { o:p[0], r:+p[1], c:+p[2] }; }); }
+  function isBlocked(r1,c1,r2,c2,walls) {
+    if (r2<0||r2>8||c2<0||c2>8) return true;
+    const dr=r2-r1, dc=c2-c1;
+    if (Math.abs(dr)+Math.abs(dc)!==1) return true;
+    if (dr===-1) return walls.some(w=>w.o==="H"&&w.r===r1-1&&(w.c===c1||w.c===c1-1));
+    if (dr===1) return walls.some(w=>w.o==="H"&&w.r===r1&&(w.c===c1||w.c===c1-1));
+    if (dc===-1) return walls.some(w=>w.o==="V"&&w.c===c1-1&&(w.r===r1||w.r===r1-1));
+    return walls.some(w=>w.o==="V"&&w.c===c1&&(w.r===r1||w.r===r1-1));
+  }
+  function getValidPawnMoves(st, player) {
+    const walls = parseWalls(st.walls);
+    const my = player===1 ? { r:st.p1Row, c:st.p1Col } : { r:st.p2Row, c:st.p2Col };
+    const op = player===1 ? { r:st.p2Row, c:st.p2Col } : { r:st.p1Row, c:st.p1Col };
+    const out = [];
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = my.r + dr, nc = my.c + dc;
+      if (isBlocked(my.r, my.c, nr, nc, walls)) continue;
+      if (nr === op.r && nc === op.c) {
+        const jr = nr + dr, jc = nc + dc;
+        if (!isBlocked(nr, nc, jr, jc, walls)) out.push({ r:jr, c:jc });
+        else {
+          const sides = dr !== 0 ? [[0,-1],[0,1]] : [[-1,0],[1,0]];
+          for (const [sdr, sdc] of sides) {
+            if (!isBlocked(nr, nc, nr+sdr, nc+sdc, walls)) out.push({ r:nr+sdr, c:nc+sdc });
+          }
+        }
+      } else out.push({ r:nr, c:nc });
+    }
+    return out;
+  }
+  function hasPath(sr,sc,goal,walls) {
+    if (sr===goal) return true;
+    const vis=Array.from({length:9},()=>Array(9).fill(false)); const q=[[sr,sc]]; vis[sr][sc]=true;
+    while(q.length){
+      const [r,c]=q.shift();
+      for(const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]){
+        const nr=r+dr, nc=c+dc;
+        if(nr>=0&&nr<9&&nc>=0&&nc<9&&!vis[nr][nc]&&!isBlocked(r,c,nr,nc,walls)){
+          if(nr===goal) return true; vis[nr][nc]=true; q.push([nr,nc]);
+        }
+      }
+    }
+    return false;
+  }
+  function validateWall(st, player, wall) {
+    const left = player === 1 ? st.p1WallsLeft : st.p2WallsLeft;
+    if (left <= 0) return { ok:false, msg:"Kalan engelin kalmadı!" };
+    const walls = parseWalls(st.walls);
+    for (const w of walls) {
+      if (w.r === wall.r && w.c === wall.c) return { ok:false, msg:"Bu konumda zaten engel var." };
+      if (w.o === wall.o) {
+        if (wall.o === "H" && w.r === wall.r && Math.abs(w.c - wall.c) === 1) return { ok:false, msg:"Engel çakışıyor." };
+        if (wall.o === "V" && w.c === wall.c && Math.abs(w.r - wall.r) === 1) return { ok:false, msg:"Engel çakışıyor." };
+      }
+    }
+    const nextWalls = walls.concat([wall]);
+    if (!hasPath(st.p1Row, st.p1Col, 0, nextWalls) || !hasPath(st.p2Row, st.p2Col, 8, nextWalls)) {
+      return { ok:false, msg:"Bu engel bir oyuncunun yolunu tamamen kapatıyor!" };
+    }
+    return { ok:true, msg:"" };
+  }
+
+  function spawnReaction(emoji, sender) {
+    const div = document.createElement("div");
+    div.className = "float-emoji";
+    div.textContent = emoji + " " + (sender || "");
+    div.style.left = (25 + Math.random() * 50) + "%";
+    document.getElementById("floatLayer").appendChild(div);
+    setTimeout(() => div.remove(), 2500);
+  }
+
+  function myPlayerNum() {
+    if (!roomState) return 0;
+    if (roomState.hostId === myUid) return 1;
+    if (roomState.guestId === myUid) return 2;
+    return 0;
+  }
+
+  function draw() {
+    if (!roomState) return;
+    const t = THEMES[roomState.theme] || THEMES.CLASSIC_WOOD;
+    const canvas = document.getElementById("boardCanvas");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, pad = W*0.045, inner = W-pad*2, gap = inner*0.022, cell = (inner-gap*8)/9, step = cell+gap;
+    const num = myPlayerNum();
+    const flip = num === 2;
+    const xy = (r,c) => [pad + (flip?8-c:c)*step, pad + (flip?8-r:r)*step];
+
+    ctx.fillStyle = t.frame; ctx.fillRect(0,0,W,W);
+    ctx.fillStyle = t.groove; ctx.fillRect(pad-4,pad-4,inner+8,inner+8);
+    for (let r=0;r<9;r++) for (let c=0;c<9;c++) {
+      const [x,y] = xy(r,c);
+      ctx.fillStyle = (r+c)%2===0 ? t.tLight : t.tDark;
+      ctx.beginPath(); ctx.roundRect(x,y,cell,cell,6); ctx.fill();
+    }
+    if (num && roomState.status === "PLAYING" && roomState.currentTurn === num && mode === "PAWN") {
+      for (const m of getValidPawnMoves(roomState, num)) {
+        const [x,y] = xy(m.r, m.c);
+        ctx.fillStyle = t.valid;
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath(); ctx.roundRect(x+2, y+2, cell-4, cell-4, 6); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(x+cell/2, y+cell/2, cell*0.2, 0, Math.PI*2); ctx.fill();
+      }
+    }
+    const drawW = (w, col) => {
+      const sr = flip ? 7-w.r : w.r, sc = flip ? 7-w.c : w.c;
+      ctx.fillStyle = col;
+      if (w.o==="H") ctx.fillRect(pad+sc*step, pad+sr*step+cell+1, cell*2+gap, gap-2);
+      else ctx.fillRect(pad+sc*step+cell+1, pad+sr*step, gap-2, cell*2+gap);
+    };
+    parseWalls(roomState.walls).forEach(w => drawW(w, t.wall));
+    if (pendingWall && num) {
+      const v = validateWall(roomState, num, pendingWall);
+      drawW(pendingWall, v.ok ? t.valid : t.err);
+    }
+    const drawP = (r,c,col) => {
+      const [x,y] = xy(r,c);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x+cell/2, y+cell/2, cell*0.35, 0, Math.PI*2); ctx.fill();
+    };
+    drawP(roomState.p1Row, roomState.p1Col, t.p1);
+    drawP(roomState.p2Row, roomState.p2Col, t.p2);
+  }
+
+  function updateClocks() {
+    if (!roomState) return;
+    let p1Ms = roomState.p1TimeLeftMs;
+    let p2Ms = roomState.p2TimeLeftMs;
+    if (roomState.status === "PLAYING" && roomState.timeControlSeconds > 0 && roomState.turnStartedAtMs > 0) {
+      const elapsed = Math.max(0, Date.now() - roomState.turnStartedAtMs);
+      if (roomState.currentTurn === 1) p1Ms = Math.max(0, p1Ms - elapsed);
+      else p2Ms = Math.max(0, p2Ms - elapsed);
+    }
+    const fmt = ms => roomState.timeControlSeconds === 0 ? "∞" : String(Math.floor(Math.ceil(ms/1000)/60)).padStart(2,"0")+":"+String(Math.ceil(ms/1000)%60).padStart(2,"0");
+    document.getElementById("p1Clock").textContent = fmt(p1Ms);
+    document.getElementById("p2Clock").textContent = fmt(p2Ms);
+  }
+
+  function render(st) {
+    roomState = st;
+    const num = myPlayerNum();
+    document.getElementById("specBadge").textContent = "👁 " + (st.spectatorCount || 0);
+    document.getElementById("roleBadge").textContent = num === 1 ? "Ev Sahibi" : num === 2 ? "Oyuncu 2" : "👁 İzleyici";
+    document.getElementById("joinView").classList.add("hidden");
+
+    if (st.lastReactionId && st.lastReactionId > lastSeenReactionId) {
+      lastSeenReactionId = st.lastReactionId;
+      if (st.lastReactionEmoji) spawnReaction(st.lastReactionEmoji, st.lastReactionSender);
+    }
+
+    if (st.status === "WAITING") {
+      document.getElementById("lobbyView").classList.remove("hidden");
+      document.getElementById("gameView").classList.add("hidden");
+      document.getElementById("lobbyInfo").textContent =
+        `${st.hostName} (${st.hostReady?"Hazır":"Bekliyor"}) vs ${st.guestName||"Rakip bekleniyor"} (${st.guestReady?"Hazır":"Bekliyor"})`;
+      const rb = document.getElementById("readyBtn");
+      rb.classList.toggle("hidden", num === 0);
+      const myReady = num === 1 ? st.hostReady : st.guestReady;
+      rb.textContent = myReady ? "Hazırsın ✓ (İptal Et)" : "Hazırım! Oyunu Başlat";
+      return;
+    }
+    document.getElementById("lobbyView").classList.add("hidden");
+    document.getElementById("gameView").classList.remove("hidden");
+    document.getElementById("p1Name").textContent = `${st.hostName} (Engel: ${st.p1WallsLeft})`;
+    document.getElementById("p2Name").textContent = `${st.guestName} (Engel: ${st.p2WallsLeft})`;
+    document.getElementById("p1Card").classList.toggle("active", st.status === "PLAYING" && st.currentTurn === 1);
+    document.getElementById("p2Card").classList.toggle("active", st.status === "PLAYING" && st.currentTurn === 2);
+    document.getElementById("controlsBox").classList.toggle("hidden", num === 0 || st.status !== "PLAYING");
+    document.getElementById("winBox").classList.toggle("hidden", st.status !== "FINISHED");
+    if (st.status === "FINISHED") {
+      document.getElementById("winTitle").textContent = "🏆 " + (st.winner === 1 ? st.hostName : st.guestName) + " Kazandı!";
+      const remBtn = document.getElementById("rematchBtn");
+      const remHint = document.getElementById("rematchHint");
+      const myReq = num === 1 ? st.rematchHostRequested : st.rematchGuestRequested;
+      const opReq = num === 1 ? st.rematchGuestRequested : st.rematchHostRequested;
+      remBtn.classList.toggle("hidden", num === 0);
+      remBtn.disabled = myReq;
+      remBtn.textContent = myReq ? "Rakibin Onayı Bekleniyor..." : (opReq ? "🔄 Rövanşı Kabul Et!" : "🔄 Tekrar Oyna (Rövanş)");
+      remHint.textContent = opReq && !myReq ? "Rakibin rövanş istiyor!" : "";
+    }
+    document.getElementById("turnTxt").textContent = st.status === "PLAYING"
+      ? (st.currentTurn === num ? "✨ Sıra Sende!" : "⏳ Rakip oynuyor...") : "";
+    updateClocks();
+    draw();
+  }
+
+  async function enterRoomWithUser(uid) {
+    myUid = uid;
+    const ref = doc(db, "rooms", roomCode);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return showErr("joinErr", "Oda bulunamadı.");
+    const st = snap.data();
+    if (st.status === "WAITING" && !st.guestId && st.hostId !== myUid) {
+      await updateDoc(ref, { guestId: myUid, guestName: myName, guestReady: false, updatedAt: serverTimestamp() });
+    } else if (st.hostId !== myUid && st.guestId !== myUid) {
+      await updateDoc(ref, { spectatorCount: Math.min(500, (st.spectatorCount || 0) + 1), updatedAt: serverTimestamp() });
+    }
+    document.getElementById("roomLabel").textContent = "Oda: " + roomCode;
+    if (unsubscribeRoom) unsubscribeRoom();
+    unsubscribeRoom = onSnapshot(ref, s => { if (s.exists()) render(s.data()); });
+  }
+
+  getRedirectResult(auth).then(async (res) => {
+    if (res && res.user) {
+      const pendingRoom = sessionStorage.getItem("koridor_pending_room") || roomCode;
+      const pendingName = sessionStorage.getItem("koridor_pending_name") || myName || "Oyuncu";
+      if (pendingRoom) {
+        roomCode = pendingRoom;
+        myName = pendingName;
+        sessionStorage.removeItem("koridor_pending_room");
+        sessionStorage.removeItem("koridor_pending_name");
+        await enterRoomWithUser(res.user.uid);
+      }
+    }
+  }).catch(() => {});
+
+  document.getElementById("joinBtn").onclick = async () => {
+    myName = document.getElementById("nameInput").value.trim().slice(0,24);
+    roomCode = document.getElementById("roomInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!myName || roomCode.length < 4) return showErr("joinErr", "Lütfen adını ve geçerli oda kodunu gir.");
+    localStorage.setItem("koridor_cloud_name", myName);
+    try {
+      if (auth.currentUser) {
+        await enterRoomWithUser(auth.currentUser.uid);
+        return;
+      }
+      try {
+        const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+        await enterRoomWithUser(cred.user.uid);
+      } catch (popupErr) {
+        if (popupErr.code === "auth/popup-blocked" || popupErr.code === "auth/operation-not-supported-in-this-environment") {
+          sessionStorage.setItem("koridor_pending_room", roomCode);
+          sessionStorage.setItem("koridor_pending_name", myName);
+          await signInWithRedirect(auth, new GoogleAuthProvider());
+        } else {
+          throw popupErr;
+        }
+      }
+    } catch (e) { showErr("joinErr", e.message || "Bağlanılamadı."); }
+  };
+
+  document.getElementById("readyBtn").onclick = async () => {
+    const num = myPlayerNum(); if (!num) return;
+    const ref = doc(db, "rooms", roomCode);
+    const nextReady = num === 1 ? !roomState.hostReady : !roomState.guestReady;
+    const bothReady = num === 1 ? (nextReady && roomState.guestReady && !!roomState.guestId) : (nextReady && roomState.hostReady);
+    const upd = num === 1 ? { hostReady: nextReady, updatedAt: serverTimestamp() } : { guestReady: nextReady, updatedAt: serverTimestamp() };
+    if (bothReady) { upd.status = "PLAYING"; upd.turnStartedAtMs = Date.now(); }
+    await updateDoc(ref, upd);
+  };
+
+  document.getElementById("rematchBtn").onclick = async () => {
+    const num = myPlayerNum(); if (!num || !roomState || roomState.status !== "FINISHED") return;
+    const ref = doc(db, "rooms", roomCode);
+    const opReq = num === 1 ? roomState.rematchGuestRequested : roomState.rematchHostRequested;
+    if (opReq) {
+      const nextStarter = roomState.startingTurn === 1 ? 2 : 1;
+      const initMs = roomState.timeControlSeconds * 1000;
+      await updateDoc(ref, {
+        status: "PLAYING", p1Row: 8, p1Col: 4, p1WallsLeft: 10, p1TimeLeftMs: initMs,
+        p2Row: 0, p2Col: 4, p2WallsLeft: 10, p2TimeLeftMs: initMs,
+        walls: [], currentTurn: nextStarter, startingTurn: nextStarter, turnStartedAtMs: Date.now(),
+        lastMoveType: "NONE", lastMoveDetail: "", moveCount: 0, winner: 0, winReason: "",
+        rematchHostRequested: false, rematchGuestRequested: false, updatedAt: serverTimestamp()
+      });
+    } else {
+      await updateDoc(ref, num === 1
+        ? { rematchHostRequested: true, updatedAt: serverTimestamp() }
+        : { rematchGuestRequested: true, updatedAt: serverTimestamp() });
+    }
+  };
+
+  function setMode(m) {
+    mode = m; pendingWall = null;
+    document.getElementById("confirmRow").classList.add("hidden");
+    document.getElementById("mPawn").classList.toggle("selected", m === "PAWN");
+    document.getElementById("mH").classList.toggle("selected", m === "H");
+    document.getElementById("mV").classList.toggle("selected", m === "V");
+    draw();
+  }
+  document.getElementById("mPawn").onclick = () => setMode("PAWN");
+  document.getElementById("mH").onclick = () => setMode("H");
+  document.getElementById("mV").onclick = () => setMode("V");
+  document.getElementById("cancelWall").onclick = () => { pendingWall = null; document.getElementById("confirmRow").classList.add("hidden"); draw(); };
+
+  document.getElementById("boardCanvas").onclick = async (ev) => {
+    const num = myPlayerNum();
+    if (!roomState || roomState.status !== "PLAYING" || roomState.currentTurn !== num) return;
+    const rect = ev.target.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (720 / rect.width);
+    const y = (ev.clientY - rect.top) * (720 / rect.height);
+    const pad = 720*0.045, inner = 720-pad*2, gap = inner*0.022, cell = (inner-gap*8)/9, step = cell+gap;
+    const flip = num === 2;
+    if (mode === "PAWN") {
+      const sc = Math.floor((x-pad)/step), sr = Math.floor((y-pad)/step);
+      if (sr<0||sr>8||sc<0||sc>8) return;
+      const r = flip ? 8-sr : sr, c = flip ? 8-sc : sc;
+      const validMoves = getValidPawnMoves(roomState, num);
+      if (!validMoves.some(m => m.r === r && m.c === c)) return;
+      const elapsed = roomState.timeControlSeconds > 0 && roomState.turnStartedAtMs > 0 ? Math.max(0, Date.now() - roomState.turnStartedAtMs) : 0;
+      const prevR = num === 1 ? roomState.p1Row : roomState.p2Row;
+      const prevC = num === 1 ? roomState.p1Col : roomState.p2Col;
+      const won = (num===1 && r===0) || (num===2 && r===8);
+      const upd = {
+        currentTurn: won ? num : (num===1?2:1), turnStartedAtMs: Date.now(),
+        lastMoveType: "PAWN", lastMoveDetail: `${num}:${prevR},${prevC}->${r},${c}`, moveCount: roomState.moveCount + 1,
+        status: won ? "FINISHED" : "PLAYING", winner: won ? num : 0, winReason: won ? "GOAL" : "",
+        updatedAt: serverTimestamp()
+      };
+      if (num===1) { upd.p1Row = r; upd.p1Col = c; upd.p1TimeLeftMs = Math.max(0, roomState.p1TimeLeftMs - elapsed); }
+      else { upd.p2Row = r; upd.p2Col = c; upd.p2TimeLeftMs = Math.max(0, roomState.p2TimeLeftMs - elapsed); }
+      await updateDoc(doc(db, "rooms", roomCode), upd);
+    } else {
+      const sc = Math.max(0, Math.min(7, Math.round((x-pad-cell)/step)));
+      const sr = Math.max(0, Math.min(7, Math.round((y-pad-cell)/step)));
+      const cand = { o: mode, r: flip?7-sr:sr, c: flip?7-sc:sc };
+      if (pendingWall && pendingWall.r === cand.r && pendingWall.c === cand.c && pendingWall.o === cand.o) {
+        document.getElementById("confirmWall").click();
+        return;
+      }
+      pendingWall = cand;
+      const v = validateWall(roomState, num, pendingWall);
+      document.getElementById("confirmRow").classList.remove("hidden");
+      document.getElementById("confirmWall").disabled = !v.ok;
+      if (!v.ok) showErr("gameErr", v.msg);
+      draw();
+    }
+  };
+
+  document.getElementById("confirmWall").onclick = async () => {
+    const num = myPlayerNum(); if (!pendingWall || !num) return;
+    const v = validateWall(roomState, num, pendingWall);
+    if (!v.ok) return showErr("gameErr", v.msg);
+    const elapsed = roomState.timeControlSeconds > 0 && roomState.turnStartedAtMs > 0 ? Math.max(0, Date.now() - roomState.turnStartedAtMs) : 0;
+    const enc = `${pendingWall.o}:${pendingWall.r}:${pendingWall.c}`;
+    const upd = {
+      walls: (roomState.walls||[]).concat([enc]),
+      currentTurn: num===1?2:1, turnStartedAtMs: Date.now(),
+      lastMoveType: "WALL", lastMoveDetail: `${num}:${enc}`, moveCount: roomState.moveCount + 1,
+      updatedAt: serverTimestamp()
+    };
+    if (num===1) { upd.p1WallsLeft = roomState.p1WallsLeft - 1; upd.p1TimeLeftMs = Math.max(0, roomState.p1TimeLeftMs - elapsed); }
+    else { upd.p2WallsLeft = roomState.p2WallsLeft - 1; upd.p2TimeLeftMs = Math.max(0, roomState.p2TimeLeftMs - elapsed); }
+    setMode("PAWN");
+    await updateDoc(doc(db, "rooms", roomCode), upd);
+  };
+
+  document.getElementById("emojiBar").onclick = async (ev) => {
+    const btn = ev.target.closest("[data-e]"); if (!btn || !roomState) return;
+    await updateDoc(doc(db, "rooms", roomCode), {
+      lastReactionEmoji: btn.getAttribute("data-e"),
+      lastReactionSender: myName || "İzleyici",
+      lastReactionId: (roomState.lastReactionId || 0) + 1,
+      updatedAt: serverTimestamp()
+    });
+  };
+
+  setInterval(updateClocks, 250);
+</script>
+</body>
+</html>

@@ -1,0 +1,236 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24 &&
+             data.selectedTheme in ['CLASSIC_WOOD', 'MARBLE_NIGHT', 'MINIMAL_NORDIC'] &&
+             (!('hostedWebBaseUrl' in data) || (data.hostedWebBaseUrl is string && data.hostedWebBaseUrl.size() <= 300)) &&
+             data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000;
+    }
+
+    function isValidRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.status in ['WAITING', 'PLAYING', 'FINISHED'] &&
+             data.timeControlSeconds in [0, 120, 300] &&
+             data.theme in ['CLASSIC_WOOD', 'MARBLE_NIGHT', 'MINIMAL_NORDIC'] &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24 &&
+             data.hostReady is bool &&
+             data.guestId is string && data.guestId.size() <= 128 &&
+             data.guestName is string && data.guestName.size() <= 24 &&
+             data.guestReady is bool &&
+             data.p1Row is int && data.p1Row >= 0 && data.p1Row <= 8 &&
+             data.p1Col is int && data.p1Col >= 0 && data.p1Col <= 8 &&
+             data.p1WallsLeft is int && data.p1WallsLeft >= 0 && data.p1WallsLeft <= 10 &&
+             data.p1TimeLeftMs is int && data.p1TimeLeftMs >= 0 && data.p1TimeLeftMs <= 3600000 &&
+             data.p2Row is int && data.p2Row >= 0 && data.p2Row <= 8 &&
+             data.p2Col is int && data.p2Col >= 0 && data.p2Col <= 8 &&
+             data.p2WallsLeft is int && data.p2WallsLeft >= 0 && data.p2WallsLeft <= 10 &&
+             data.p2TimeLeftMs is int && data.p2TimeLeftMs >= 0 && data.p2TimeLeftMs <= 3600000 &&
+             data.walls is list && data.walls.size() <= 20 &&
+             (data.walls.size() == 0 || (data.walls[0] is string && data.walls[0].size() <= 10)) &&
+             data.currentTurn in [1, 2] &&
+             data.startingTurn in [1, 2] &&
+             data.turnStartedAtMs is int && data.turnStartedAtMs >= 0 &&
+             data.lastMoveType in ['NONE', 'PAWN', 'WALL'] &&
+             data.lastMoveDetail is string && data.lastMoveDetail.size() <= 40 &&
+             data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 1000 &&
+             data.winner in [0, 1, 2] &&
+             data.winReason in ['', 'GOAL', 'TIMEOUT', 'RESIGN'] &&
+             data.rematchHostRequested is bool &&
+             data.rematchGuestRequested is bool &&
+             data.spectatorCount is int && data.spectatorCount >= 0 && data.spectatorCount <= 500 &&
+             data.lastReactionEmoji is string && data.lastReactionEmoji.size() <= 16 &&
+             data.lastReactionSender is string && data.lastReactionSender.size() <= 24 &&
+             data.lastReactionId is int && data.lastReactionId >= 0;
+    }
+
+    function canUpdateRoom(data, prev, uid) {
+      let changed = data.diff(prev).affectedKeys();
+      let isHost = uid == prev.hostId;
+      let isGuest = prev.guestId != '' && uid == prev.guestId;
+      let immutableOk = data.roomCode == prev.roomCode &&
+                        data.hostId == prev.hostId &&
+                        data.timeControlSeconds == prev.timeControlSeconds &&
+                        data.createdAt == prev.createdAt &&
+                        data.updatedAt is timestamp &&
+                        data.updatedAt <= request.time;
+      return immutableOk && (
+        // Action 1: Guest joins open WAITING room
+        (prev.status == 'WAITING' && prev.guestId == '' && !isHost &&
+         data.guestId == uid && data.guestName.size() >= 1 &&
+         changed.hasOnly(['guestId', 'guestName', 'guestReady', 'updatedAt'])) ||
+        // Action 2a: Host lobby update / start
+        (prev.status == 'WAITING' && isHost &&
+         (data.status == 'WAITING' || (data.status == 'PLAYING' && prev.guestId != '' && data.hostReady && prev.guestReady)) &&
+         changed.hasOnly(['hostReady', 'hostName', 'theme', 'status', 'turnStartedAtMs', 'updatedAt'])) ||
+        // Action 2b: Guest lobby update / start
+        (prev.status == 'WAITING' && isGuest &&
+         (data.status == 'WAITING' || (data.status == 'PLAYING' && prev.hostReady && data.guestReady)) &&
+         changed.hasOnly(['guestReady', 'guestName', 'status', 'turnStartedAtMs', 'updatedAt'])) ||
+        // Action 3: Gameplay move / timeout / resign / theme switch
+        (prev.status == 'PLAYING' && (isHost || isGuest) &&
+         data.status in ['PLAYING', 'FINISHED'] &&
+         changed.hasOnly([
+           'p1Row', 'p1Col', 'p1WallsLeft', 'p1TimeLeftMs',
+           'p2Row', 'p2Col', 'p2WallsLeft', 'p2TimeLeftMs',
+           'walls', 'currentTurn', 'turnStartedAtMs',
+           'lastMoveType', 'lastMoveDetail', 'moveCount',
+           'status', 'winner', 'winReason', 'theme', 'updatedAt'
+         ])) ||
+        // Action 4a: Rematch vote on FINISHED room (terminal state protected)
+        (prev.status == 'FINISHED' && isHost && data.status == 'FINISHED' && data.winner == prev.winner &&
+         changed.hasOnly(['rematchHostRequested', 'updatedAt'])) ||
+        (prev.status == 'FINISHED' && isGuest && data.status == 'FINISHED' && data.winner == prev.winner &&
+         changed.hasOnly(['rematchGuestRequested', 'updatedAt'])) ||
+        // Action 4b: Mutual rematch reset from FINISHED to fresh PLAYING round
+        (prev.status == 'FINISHED' &&
+         ((isHost && prev.rematchGuestRequested) || (isGuest && prev.rematchHostRequested)) &&
+         data.status == 'PLAYING' &&
+         data.p1Row == 8 && data.p1Col == 4 && data.p2Row == 0 && data.p2Col == 4 &&
+         data.p1WallsLeft == 10 && data.p2WallsLeft == 10 && data.walls.size() == 0 &&
+         data.winner == 0 && data.winReason == '' && data.moveCount == 0 &&
+         !data.rematchHostRequested && !data.rematchGuestRequested &&
+         changed.hasOnly([
+           'status', 'p1Row', 'p1Col', 'p1WallsLeft', 'p1TimeLeftMs',
+           'p2Row', 'p2Col', 'p2WallsLeft', 'p2TimeLeftMs',
+           'walls', 'currentTurn', 'startingTurn', 'turnStartedAtMs',
+           'lastMoveType', 'lastMoveDetail', 'moveCount',
+           'winner', 'winReason', 'rematchHostRequested', 'rematchGuestRequested', 'updatedAt'
+         ])) ||
+        // Action 5a: Quick emoji reaction from players or live spectators
+        (data.lastReactionId > prev.lastReactionId &&
+         data.lastReactionEmoji.size() >= 1 && data.lastReactionSender.size() >= 1 &&
+         changed.hasOnly(['lastReactionEmoji', 'lastReactionSender', 'lastReactionId', 'updatedAt'])) ||
+        // Action 5b: Live spectator count update
+        changed.hasOnly(['spectatorCount', 'updatedAt'])
+      );
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'selectedTheme', 'wins',
+                         'gamesPlayed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'selectedTheme', 'hostedWebBaseUrl',
+                         'wins', 'gamesPlayed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'selectedTheme', 'hostedWebBaseUrl',
+                         'wins', 'gamesPlayed', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+
+      allow list: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        resource.data.guestId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'status', 'timeControlSeconds', 'theme',
+                         'hostId', 'hostName', 'hostReady',
+                         'guestId', 'guestName', 'guestReady',
+                         'p1Row', 'p1Col', 'p1WallsLeft', 'p1TimeLeftMs',
+                         'p2Row', 'p2Col', 'p2WallsLeft', 'p2TimeLeftMs',
+                         'walls', 'currentTurn', 'startingTurn', 'turnStartedAtMs',
+                         'lastMoveType', 'lastMoveDetail', 'moveCount',
+                         'winner', 'winReason',
+                         'rematchHostRequested', 'rematchGuestRequested',
+                         'spectatorCount',
+                         'lastReactionEmoji', 'lastReactionSender', 'lastReactionId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'status', 'timeControlSeconds', 'theme',
+                         'hostId', 'hostName', 'hostReady',
+                         'guestId', 'guestName', 'guestReady',
+                         'p1Row', 'p1Col', 'p1WallsLeft', 'p1TimeLeftMs',
+                         'p2Row', 'p2Col', 'p2WallsLeft', 'p2TimeLeftMs',
+                         'walls', 'currentTurn', 'startingTurn', 'turnStartedAtMs',
+                         'lastMoveType', 'lastMoveDetail', 'moveCount',
+                         'winner', 'winReason',
+                         'rematchHostRequested', 'rematchGuestRequested',
+                         'spectatorCount',
+                         'lastReactionEmoji', 'lastReactionSender', 'lastReactionId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoom(incoming()) &&
+                       incoming().roomCode == roomId &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().guestId == '' &&
+                       incoming().guestName == '' &&
+                       !incoming().hostReady &&
+                       !incoming().guestReady &&
+                       incoming().p1Row == 8 && incoming().p1Col == 4 &&
+                       incoming().p2Row == 0 && incoming().p2Col == 4 &&
+                       incoming().p1WallsLeft == 10 && incoming().p2WallsLeft == 10 &&
+                       incoming().walls.size() == 0 &&
+                       incoming().winner == 0 &&
+                       incoming().winReason == '' &&
+                       incoming().moveCount == 0 &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       canUpdateRoom(incoming(), existing(), request.auth.uid);
+
+      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Android player profile and preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Custom player display name (1-24 characters)."
+        },
+        "selectedTheme": {
+          "type": "string",
+          "enum": ["CLASSIC_WOOD", "MARBLE_NIGHT", "MINIMAL_NORDIC"],
+          "description": "Selected board and piece visual theme."
+        },
+        "hostedWebBaseUrl": {
+          "type": "string",
+          "description": "Optional base URL where the user hosted the Koridor web client."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total online/recorded wins."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total completed games."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "selectedTheme",
+        "wins",
+        "gamesPlayed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time synchronized Koridor (Quoridor) 2-player game room with live spectator support.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-character alphanumeric room invite code."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "PLAYING", "FINISHED"],
+          "description": "Room lifecycle state."
+        },
+        "timeControlSeconds": {
+          "type": "integer",
+          "enum": [0, 120, 300],
+          "description": "Per-player time limit in seconds (0 = unlimited)."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["CLASSIC_WOOD", "MARBLE_NIGHT", "MINIMAL_NORDIC"],
+          "description": "Active board and piece visual theme."
+        },
+        "hostId": {
+          "type": "string",
+          "description": "Firebase Auth UID of Player 1 (host)."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of Player 1."
+        },
+        "hostReady": {
+          "type": "boolean",
+          "description": "Whether Player 1 has marked ready in lobby."
+        },
+        "guestId": {
+          "type": "string",
+          "description": "Firebase Auth UID of Player 2 (empty string while waiting)."
+        },
+        "guestName": {
+          "type": "string",
+          "description": "Display name of Player 2."
+        },
+        "guestReady": {
+          "type": "boolean",
+          "description": "Whether Player 2 has marked ready in lobby."
+        },
+        "p1Row": {
+          "type": "integer",
+          "description": "Player 1 row coordinate (0..8)."
+        },
+        "p1Col": {
+          "type": "integer",
+          "description": "Player 1 column coordinate (0..8)."
+        },
+        "p1WallsLeft": {
+          "type": "integer",
+          "description": "Player 1 remaining walls (0..10)."
+        },
+        "p1TimeLeftMs": {
+          "type": "integer",
+          "description": "Player 1 remaining time in milliseconds."
+        },
+        "p2Row": {
+          "type": "integer",
+          "description": "Player 2 row coordinate (0..8)."
+        },
+        "p2Col": {
+          "type": "integer",
+          "description": "Player 2 column coordinate (0..8)."
+        },
+        "p2WallsLeft": {
+          "type": "integer",
+          "description": "Player 2 remaining walls (0..10)."
+        },
+        "p2TimeLeftMs": {
+          "type": "integer",
+          "description": "Player 2 remaining time in milliseconds."
+        },
+        "walls": {
+          "type": "array",
+          "description": "Placed wall encodings (max 20 items, format H:r:c or V:r:c)."
+        },
+        "currentTurn": {
+          "type": "integer",
+          "enum": [1, 2],
+          "description": "Active player turn (1 = host, 2 = guest)."
+        },
+        "startingTurn": {
+          "type": "integer",
+          "enum": [1, 2],
+          "description": "Who started the current round (swaps on rematch)."
+        },
+        "turnStartedAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the current turn started."
+        },
+        "lastMoveType": {
+          "type": "string",
+          "enum": ["NONE", "PAWN", "WALL"],
+          "description": "Type of last move for board highlighting."
+        },
+        "lastMoveDetail": {
+          "type": "string",
+          "description": "Encoded last move coordinates for highlight rendering."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Number of moves played in the current round."
+        },
+        "winner": {
+          "type": "integer",
+          "enum": [0, 1, 2],
+          "description": "Winner player number (0 = none, 1 = host, 2 = guest)."
+        },
+        "winReason": {
+          "type": "string",
+          "enum": ["", "GOAL", "TIMEOUT", "RESIGN"],
+          "description": "Reason the match ended."
+        },
+        "rematchHostRequested": {
+          "type": "boolean",
+          "description": "Whether host requested a rematch."
+        },
+        "rematchGuestRequested": {
+          "type": "boolean",
+          "description": "Whether guest requested a rematch."
+        },
+        "spectatorCount": {
+          "type": "integer",
+          "description": "Active live spectator count."
+        },
+        "lastReactionEmoji": {
+          "type": "string",
+          "description": "Most recent emoji reaction."
+        },
+        "lastReactionSender": {
+          "type": "string",
+          "description": "Display name of the reaction sender."
+        },
+        "lastReactionId": {
+          "type": "integer",
+          "description": "Monotonic identifier for triggering floating reaction animation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "roomCode",
+        "status",
+        "timeControlSeconds",
+        "theme",
+        "hostId",
+        "hostName",
+        "hostReady",
+        "guestId",
+        "guestName",
+        "guestReady",
+        "p1Row",
+        "p1Col",
+        "p1WallsLeft",
+        "p1TimeLeftMs",
+        "p2Row",
+        "p2Col",
+        "p2WallsLeft",
+        "p2TimeLeftMs",
+        "walls",
+        "currentTurn",
+        "startingTurn",
+        "turnStartedAtMs",
+        "lastMoveType",
+        "lastMoveDetail",
+        "moveCount",
+        "winner",
+        "winReason",
+        "rematchHostRequested",
+        "rematchGuestRequested",
+        "spectatorCount",
+        "lastReactionEmoji",
+        "lastReactionSender",
+        "lastReactionId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile, custom nickname, theme preference, and match counters."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Live multiplayer Koridor rooms accessed by room code."
+    }
+  }
+}
